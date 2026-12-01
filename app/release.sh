@@ -22,7 +22,13 @@ ZIP="$OUT/LocalLingua-${VERSION}-macos-arm64.zip"
 mkdir -p "$OUT"
 echo "identity: $IDENTITY"
 
-[[ "${LL_SKIP_PYTHON:-0}" == "1" && -x "$ROOT/build/python/bin/python3" ]] || "$ROOT/app/bundle-python.sh"
+if [[ "${LL_SKIP_PYTHON:-0}" == "1" && -x "$ROOT/build/python/bin/python3" ]]; then
+  # reuse the runtime but always ship the current engine code
+  "$ROOT/build/python/bin/python3" -m pip install -q --no-deps --force-reinstall "$ROOT/engine"
+  "$ROOT/build/python/bin/python3" -m compileall -q "$ROOT/build/python/lib/python3.13/site-packages/locallingua" >/dev/null
+else
+  "$ROOT/app/bundle-python.sh"
+fi
 "$ROOT/app/build.sh" --bundle
 
 echo "==> signing nested code (inside-out)"
