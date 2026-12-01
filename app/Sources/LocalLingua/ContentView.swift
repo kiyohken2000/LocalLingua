@@ -17,6 +17,7 @@ struct ContentView: View {
     @AppStorage("fmtSrt") private var fmtSrt = true
     @AppStorage("fmtVtt") private var fmtVtt = false
     @AppStorage("diarize") private var diarize = false
+    @AppStorage("numSpeakers") private var numSpeakers = 0  // 0 = auto
     @AppStorage("ttsSpeed") private var ttsSpeed = 1.0
     @AppStorage("audioFormat") private var audioFormat = "mp3"
     @AppStorage("outputDir") private var outputDir = ""
@@ -160,7 +161,9 @@ struct ContentView: View {
             if fmtSrt { f.append("srt") }
             if fmtVtt { f.append("vtt") }
             if task == .transcribe { p["formats"] = f.isEmpty ? ["txt"] : f }
-            p["diarize"] = task == .meeting ? true : diarize
+            let useDiarize = task == .meeting ? true : diarize
+            p["diarize"] = useDiarize
+            if useDiarize && numSpeakers > 0 { p["num_speakers"] = numSpeakers }
         }
         if task.usesTTS {
             p["lang"] = task == .tts ? src : tgt
@@ -249,6 +252,14 @@ struct ContentView: View {
                     if task != .meeting {
                         Toggle("話者分け（ベストエフォート）", isOn: $diarize)
                             .disabled(!engine.modelAvailable("diarization"))
+                    }
+                    if diarize || task == .meeting {
+                        Picker("話者数", selection: $numSpeakers) {
+                            Text("自動判定").tag(0)
+                            ForEach(2...8, id: \.self) { Text("\($0)人").tag($0) }
+                        }
+                        .disabled(!engine.modelAvailable("diarization"))
+                        .help("人数が分かっている場合は指定すると精度が上がります")
                     }
                     if !engine.modelAvailable("diarization") && (diarize || task == .meeting) {
                         Text("話者分けモデルが未配置のため、話者ラベルなしで出力します").font(.caption).foregroundStyle(.secondary)
