@@ -6,7 +6,7 @@
 
 翻訳・文字起こし・音声化（TTS）の下処理を、Mac上のローカルモデルだけで行う制作支援アプリ。外部APIを呼ばず、モデルを配置したあとは完全オフラインで動作する。下処理（文字起こし・下訳・音声化）をこのアプリで行い、最終仕上げは別途（Claudeなど）で行う分担を想定している。
 
-**最新版：[v0.1.1](https://github.com/kiyohken2000/LocalLingua/releases/latest)**（Apple Silicon / macOS 14以降、署名・公証済み）
+**[最新版をダウンロード](https://github.com/kiyohken2000/LocalLingua/releases/latest)**（Apple Silicon / macOS 14以降、署名・公証済み）
 
 ## できること
 
