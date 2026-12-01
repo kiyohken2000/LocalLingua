@@ -26,6 +26,8 @@ rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 cp "$BIN" "$APP_DIR/Contents/MacOS/LocalLingua"
 cp "$ROOT/assets/icon/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
+mkdir -p "$APP_DIR/Contents/Resources/bin"
+install -m 755 "$ROOT/app/llctl" "$APP_DIR/Contents/Resources/bin/llctl"  # developer control client
 cat > "$APP_DIR/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -51,7 +53,6 @@ if [[ " $* " == *" --bundle "* ]]; then
   [[ -x "$ROOT/build/python/bin/python3" ]] || { echo "run app/bundle-python.sh first"; exit 1; }
   echo "==> embedding Python runtime"
   ditto "$ROOT/build/python" "$APP_DIR/Contents/Resources/python"
-  mkdir -p "$APP_DIR/Contents/Resources/bin"
   cp "$ROOT/tools/ll-ocr/.build/release/ll-ocr" "$APP_DIR/Contents/Resources/bin/ll-ocr"
   /usr/libexec/PlistBuddy -c "Delete :LLEnginePath" "$APP_DIR/Contents/Info.plist"
   cp "$ROOT/LICENSE" "$APP_DIR/Contents/Resources/LICENSE.txt"

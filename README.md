@@ -116,7 +116,7 @@ cd engine
 
 ### 外部操作モード（開発者向け）
 
-起動中のアプリを、ターミナルやClaudeなどのエージェントから操作するための仕組み。**既定はオフ**。`open -a LocalLingua --args --control` で起動するか、**設定 → エンジン** の「外部からの操作を許可」をオンにすると、`~/Library/Application Support/LocalLingua/control.sock`（本人のみ読み書き可）で待ち受ける。クライアントは `app/llctl`。
+起動中のアプリを、ターミナルやClaudeなどのエージェントから操作するための仕組み。**既定はオフ**。`open -a LocalLingua --args --control` で起動するか、**設定 → エンジン** の「外部からの操作を許可」をオンにすると、`~/Library/Application Support/LocalLingua/control.sock`（本人のみ読み書き可）で待ち受ける。クライアントは `app/llctl`（v0.1.2 以降はアプリ内の `LocalLingua.app/Contents/Resources/bin/llctl` にも同梱）。
 
 ```sh
 app/llctl state                                   # 画面の設定・キュー・モデルの状態（JSON）
@@ -131,23 +131,18 @@ app/llctl action download_model kokoro            # pause / resume / cancel_job 
 
 #### Claude Code から操作する
 
-`llctl` はリポジトリにだけ入っているので、操作するMacでもこのリポジトリを clone し、そのフォルダで Claude Code を起動する。アプリ側では外部操作をオンにしておく。頼むときのプロンプトの例：
+このリポジトリには、Claude Code 用の操作ガイド（スキル）[.claude/skills/locallingua/SKILL.md](.claude/skills/locallingua/SKILL.md) が入っている。リポジトリを clone してそのフォルダで Claude Code を起動し、アプリ側で外部操作をオンにしておけば、次のように頼むだけでよい。設定の選び方、完了の待ち方、結果の報告、確認が必要な操作（モデルのダウンロード・削除など）、設定を元に戻すことは、スキルに書いてある。
 
 ```
-/Applications の LocalLingua.app を操作して、~/Downloads/meeting.m4a を議事録用に文字起こしして（話者は3人）。
+~/Downloads/meeting.m4a を議事録用に文字起こしして。話者は3人。
+```
 
-- 操作は app/llctl で行う。使い方は README の「外部操作モード」の節を読んで
-- まず `app/llctl ping` で接続を確かめる。つながらなければ、何もせずに私に知らせる
-- `app/llctl state` で今の設定とモデルの状態を見てから、`set` で設定し、`drop` でファイルを渡す
-- 完了するまで `state` で進み具合を確かめる。失敗したらエラーの内容をそのまま報告する
-- 終わったら、出力ファイルの場所と manifest の警告（要確認の区間など）を短くまとめる
-- モデルのダウンロードや削除、出力先の変更は、やる前に私に確認する
-- 変えた設定は、最後に元に戻す
+```
+~/Downloads/talk.mp4 を英語字幕にして、仕上げた字幕を talk_en_final.srt で保存して。
 ```
 
 - 処理の種類（翻訳／文字起こし／音声化／パイプライン①〜⑤）、言語、出力形式、話者数を書いておくと、推測で設定を変えずに済む。
-- 「出力の英語字幕を自然な表現に直して `_final.srt` で保存」のように、仕上げまで続けて頼むこともできる。
-- 確認の表示が多い場合は、`.claude/settings.json` の許可に `Bash(app/llctl:*)` を加える。
+- 確認の表示が多い場合は、`.claude/settings.json` の許可に `Bash(app/llctl:*)` と `Bash(/Applications/LocalLingua.app/Contents/Resources/bin/llctl:*)` を加える。
 
 ### 配布用ビルド
 
