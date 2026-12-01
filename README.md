@@ -43,3 +43,9 @@ assets/icon/  アプリアイコン（1024px PNG、.icns、Xcode用 AppIcon.appi
 - モデルファイルはリポジトリに含まれません。初回に手動で配置します（配置先・手順は実装時に記載）。
 - 各モデルのライセンスに従ってください。PLaMo 3 Translate は商用利用に登録が必要です（PLaMo Community License）。
 - `testdata/` には実際の業務ファイルを置かないでください。
+
+## ライセンス
+
+[MIT License](LICENSE)
+
+このライセンスはこのリポジトリのコードとドキュメントに適用されます。アプリが使用する各モデル（Whisper、PLaMo 3 Translate、Hy-MT3、Kokoro など）にはそれぞれのライセンスが適用されます。
