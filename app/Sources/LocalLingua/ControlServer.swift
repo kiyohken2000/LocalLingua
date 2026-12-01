@@ -179,6 +179,30 @@ final class ControlServer: @unchecked Sendable {
                 }
             }
 
+        case "resize":
+            let target = req["window"] as? String ?? "main"
+            guard let w = window(target) else { return done(["ok": false, "error": "no such window: \(target)"]) }
+            var f = w.frame
+            let h = (req["height"] as? NSNumber).map { CGFloat($0.doubleValue) } ?? f.height
+            let wd = (req["width"] as? NSNumber).map { CGFloat($0.doubleValue) } ?? f.width
+            f.origin.y += f.height - h
+            f.size = CGSize(width: wd, height: h)
+            w.setFrame(f, display: true)
+            done(["ok": true, "width": w.frame.width, "height": w.frame.height])
+
+        case "scroll":
+            let target = req["window"] as? String ?? "main"
+            let to = req["to"] as? String ?? "bottom"
+            guard let w = window(target), let root = w.contentView else { return done(["ok": false, "error": "no such window"]) }
+            let scrolls = Self.scrollViews(in: root).filter { $0.documentView != nil }
+            for sv in scrolls {
+                guard let doc = sv.documentView else { continue }
+                let y: CGFloat = (to == "top") == doc.isFlipped ? 0 : max(0, doc.bounds.height - sv.contentView.bounds.height)
+                sv.contentView.scroll(to: NSPoint(x: 0, y: y))
+                sv.reflectScrolledClipView(sv.contentView)
+            }
+            done(["ok": true, "scroll_views": scrolls.count])
+
         case "action":
             done(action(engine, req))
 
@@ -198,7 +222,7 @@ final class ControlServer: @unchecked Sendable {
         case "cancel_job": engine.cancel(arg)
         case "retry_job": engine.retry(arg)
         case "remove_job": engine.remove(arg)
-        case "download_model": engine.downloadModel(arg, token: req["token"] as? String)
+        case "download_model": engine.downloadModel(arg, token: req["token"] as? String, useCliToken: req["use_cli_token"] as? Bool ?? false)
         case "cancel_download": engine.cancelDownload(arg)
         case "remove_model": engine.removeModel(arg)
         case "start_watch":
@@ -214,6 +238,13 @@ final class ControlServer: @unchecked Sendable {
     }
 
     // MARK: helpers
+
+    @MainActor static func scrollViews(in view: NSView) -> [NSScrollView] {
+        var out: [NSScrollView] = []
+        if let s = view as? NSScrollView { out.append(s) }
+        for sub in view.subviews { out += scrollViews(in: sub) }
+        return out
+    }
 
     @MainActor private func window(_ target: String) -> NSWindow? {
         let wins = NSApp.windows.filter { $0.isVisible && $0.className != "NSStatusBarWindow" }

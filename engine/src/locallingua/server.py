@@ -194,7 +194,8 @@ class Server:
     def cmd_get_models(self, req: dict) -> None:
         from . import models as catalog
 
-        self.reply(req, "models", models=catalog.catalog_status(), models_dir=str(models_dir()))
+        self.reply(req, "models", models=catalog.catalog_status(), models_dir=str(models_dir()),
+                   hf_cli_login=catalog.hf_cli_token() is not None)
 
     def cmd_download_model(self, req: dict) -> None:
         """Download in a child process (the only online operation). The token is passed via env, never stored."""
@@ -203,8 +204,11 @@ class Server:
             return self.error(req, "already downloading")
         cmd = [sys.executable, "-m", "locallingua.cli", "--jsonl", "models", "download", model]
         env = os.environ.copy()
+        env.pop("HF_TOKEN", None)
         if req.get("token"):
             env["HF_TOKEN"] = req["token"]
+        elif req.get("use_cli_token"):
+            env["LOCALLINGUA_USE_HF_CLI_TOKEN"] = "1"  # the engine reads the token file itself
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1, env=env)
         self.downloads[model] = p
 

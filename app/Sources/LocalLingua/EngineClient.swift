@@ -44,6 +44,9 @@ final class EngineClient: ObservableObject {
     }
 
     @Published var catalog: [[String: Any]] = []
+    @Published var hfCliLogin = false
+    @Published var hfTokenSaved = KeychainStore.has(EngineClient.hfAccount)
+    static let hfAccount = "huggingface-token"
     @Published var downloads: [String: (done: Int64, total: Int64)] = [:]
 
     // MARK: process lifecycle
@@ -174,9 +177,9 @@ final class EngineClient: ObservableObject {
     func setConfig(_ c: [String: Any]) { send(["cmd": "set_config", "config": c]) }
     func startWatch(inbox: String, outbox: String) { send(["cmd": "start_watch", "inbox": inbox, "outbox": outbox]) }
     func refreshModels() { send(["cmd": "get_models"]) }
-    func downloadModel(_ id: String, token: String? = nil) {
+    func downloadModel(_ id: String, token: String? = nil, useCliToken: Bool = false) {
         var c: [String: Any] = ["cmd": "download_model", "model": id]
-        if let t = token, !t.isEmpty { c["token"] = t }
+        if let t = token, !t.isEmpty { c["token"] = t } else if useCliToken { c["use_cli_token"] = true }
         downloads[id] = (0, 0)
         send(c)
     }
@@ -225,6 +228,8 @@ final class EngineClient: ObservableObject {
             }
         case "models":
             catalog = e["models"] as? [[String: Any]] ?? []
+            hfCliLogin = e["hf_cli_login"] as? Bool ?? false
+            hfTokenSaved = KeychainStore.has(Self.hfAccount)
         case "model_download_started", "model_download_progress":
             if let m = e["model"] as? String {
                 let done = (e["done"] as? NSNumber)?.int64Value ?? 0

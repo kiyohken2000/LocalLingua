@@ -87,6 +87,23 @@ def catalog_status() -> list[dict[str, Any]]:
     return out
 
 
+def hf_cli_token_path() -> Path:
+    """Where `hf auth login` stores the token (HF_TOKEN_PATH / HF_HOME aware)."""
+    if os.environ.get("HF_TOKEN_PATH"):
+        return Path(os.environ["HF_TOKEN_PATH"]).expanduser()
+    home = Path(os.environ.get("HF_HOME") or (Path.home() / ".cache" / "huggingface")).expanduser()
+    return home / "token"
+
+
+def hf_cli_token() -> str | None:
+    p = hf_cli_token_path()
+    try:
+        t = p.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return t or None
+
+
 def _dir_size(p: Path) -> int:
     total = 0
     for root, _, files in os.walk(p):
@@ -98,10 +115,14 @@ def _dir_size(p: Path) -> int:
     return total
 
 
-def download(model_id: str, token: str | None = None) -> Path:
+def download(model_id: str, token: str | None = None, use_cli_token: bool = False) -> Path:
     spec = BY_ID.get(model_id)
     if spec is None:
         raise ValueError(f"unknown model: {model_id}")
+    if not token and use_cli_token:
+        token = hf_cli_token()
+        if not token:
+            raise RuntimeError("Hugging Face CLI のログイン情報が見つかりません（hf auth login を実行してください）")
     final = models_dir() / spec.folder
     if final.is_dir():
         events.emit("model_download_done", model=model_id, already=True)

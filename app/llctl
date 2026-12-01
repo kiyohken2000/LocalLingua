@@ -10,6 +10,8 @@
 #   llctl drop FILE...
 #   llctl open settings [watch|models|engine]  |  llctl open main
 #   llctl close settings
+#   llctl resize settings WIDTH HEIGHT
+#   llctl scroll settings [bottom|top]
 #   llctl action NAME [ARG]      (pause resume clear_finished refresh cancel_job retry_job remove_job
 #                                 download_model cancel_download remove_model start_watch stop_watch
 #                                 dismiss_error restart_engine)
@@ -46,6 +48,8 @@ case "$cmd" in
   open)
     if [[ "${1:-main}" == settings ]]; then send "{\"cmd\":\"open\",\"target\":\"settings\",\"tab\":$(q "${2:-models}")}"
     else send '{"cmd":"open","target":"main"}'; fi ;;
+  resize) send "{\"cmd\":\"resize\",\"window\":$(q "${1:-main}"),\"width\":${2:-0},\"height\":${3:-0}}" ;;
+  scroll) send "{\"cmd\":\"scroll\",\"window\":$(q "${1:-main}"),\"to\":$(q "${2:-bottom}")}" ;;
   close) send "{\"cmd\":\"close\",\"target\":$(q "${1:-settings}")}" ;;
   action)
     name="${1:?action name}"; arg="${2:-}"

@@ -90,7 +90,6 @@ struct WatchSettings: View {
 
 struct ModelSettings: View {
     @EnvironmentObject var engine: EngineClient
-    @State private var hfToken = ""
     @State private var agreedPlamo = false
 
     var body: some View {
@@ -108,9 +107,10 @@ struct ModelSettings: View {
             }
             Section("モデル") {
                 ForEach(Array(engine.catalog.enumerated()), id: \.offset) { _, m in
-                    ModelRow(model: m, hfToken: $hfToken, agreedPlamo: $agreedPlamo)
+                    ModelRow(model: m, agreedPlamo: $agreedPlamo)
                 }
             }
+            HFTokenSection()
             Section {
                 HStack {
                     Button("モデルフォルダを開く") {
@@ -132,7 +132,6 @@ struct ModelSettings: View {
 struct ModelRow: View {
     @EnvironmentObject var engine: EngineClient
     let model: [String: Any]
-    @Binding var hfToken: String
     @Binding var agreedPlamo: Bool
     @State private var confirmDelete = false
     @State private var askToken = false
@@ -207,33 +206,98 @@ struct ModelRow: View {
             .controlSize(.small)
             .disabled(!engine.connected || (isPlamo && !agreedPlamo))
             .help(isPlamo && !agreedPlamo ? "PLaMoのライセンス確認をオンにしてください" : "")
-            .sheet(isPresented: $askToken) { tokenSheet }
+            .sheet(isPresented: $askToken) { TokenSheet(modelId: id, isPresented: $askToken).environmentObject(engine) }
         }
     }
 }
 
-extension ModelRow {
-    var tokenSheet: some View {
+enum TokenSource: String { case saved, cli, manual }
+
+struct TokenSheet: View {
+    @EnvironmentObject var engine: EngineClient
+    let modelId: String
+    @Binding var isPresented: Bool
+    @State private var source: TokenSource = .manual
+    @State private var token = ""
+    @State private var save = true
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Hugging Face のアクセストークン").font(.headline)
-            Text("このモデルは、Hugging Faceで利用規約に同意したアカウントでのみダウンロードできます。同意したアカウントのアクセストークン（hf_…）を入力してください。トークンは保存されません。")
+            Text("このモデルは、Hugging Faceで利用規約に同意したアカウントでのみダウンロードできます。")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Link("利用規約のページを開く", destination: URL(string: "https://huggingface.co/pyannote/speaker-diarization-community-1")!)
                 .font(.caption)
-            SecureField("hf_…", text: $hfToken)
+            Picker("トークン", selection: $source) {
+                if engine.hfTokenSaved { Text("キーチェーンに保存したトークン").tag(TokenSource.saved) }
+                if engine.hfCliLogin { Text("Hugging Face CLI のログイン情報（hf auth login）").tag(TokenSource.cli) }
+                Text("トークンを入力する").tag(TokenSource.manual)
+            }
+            .pickerStyle(.radioGroup)
+            if source == .manual {
+                SecureField("hf_…", text: $token)
+                Toggle("キーチェーンに保存する", isOn: $save)
+                    .help("macOSのキーチェーンに保存し、次回から入力を省けます。設定画面から削除できます。")
+            }
             HStack {
                 Spacer()
-                Button("キャンセル", role: .cancel) { askToken = false }
-                Button("ダウンロード") {
-                    engine.downloadModel(id, token: hfToken)
-                    askToken = false
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(hfToken.isEmpty)
+                Button("キャンセル", role: .cancel) { isPresented = false }
+                Button("ダウンロード") { start() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(source == .manual && token.isEmpty)
             }
         }
         .padding(20)
-        .frame(width: 420)
+        .frame(width: 460)
+        .onAppear {
+            source = engine.hfTokenSaved ? .saved : (engine.hfCliLogin ? .cli : .manual)
+        }
+    }
+
+    private func start() {
+        switch source {
+        case .saved:
+            engine.downloadModel(modelId, token: KeychainStore.get(EngineClient.hfAccount))
+        case .cli:
+            engine.downloadModel(modelId, useCliToken: true)
+        case .manual:
+            if save {
+                KeychainStore.set(token, for: EngineClient.hfAccount)
+                engine.hfTokenSaved = true
+            }
+            engine.downloadModel(modelId, token: token)
+        }
+        isPresented = false
+    }
+}
+
+struct HFTokenSection: View {
+    @EnvironmentObject var engine: EngineClient
+    @State private var confirm = false
+
+    var body: some View {
+        Section("Hugging Face のアクセストークン（話者分けモデルのダウンロード用）") {
+            HStack {
+                Image(systemName: engine.hfTokenSaved ? "key.fill" : "key").foregroundStyle(engine.hfTokenSaved ? .green : .secondary)
+                Text(engine.hfTokenSaved ? "キーチェーンに保存済み" : "保存していません")
+                Spacer()
+                if engine.hfTokenSaved {
+                    Button("削除…", role: .destructive) { confirm = true }.controlSize(.small)
+                }
+            }
+            .confirmationDialog("保存したトークンを削除しますか？", isPresented: $confirm) {
+                Button("削除", role: .destructive) {
+                    KeychainStore.delete(EngineClient.hfAccount)
+                    engine.hfTokenSaved = false
+                }
+                Button("キャンセル", role: .cancel) {}
+            }
+            HStack {
+                Image(systemName: engine.hfCliLogin ? "terminal.fill" : "terminal").foregroundStyle(engine.hfCliLogin ? .green : .secondary)
+                Text(engine.hfCliLogin ? "Hugging Face CLI のログイン情報があります（hf auth login）" : "Hugging Face CLI のログイン情報はありません")
+                    .foregroundStyle(engine.hfCliLogin ? .primary : .secondary)
+            }
+        }
     }
 }
 

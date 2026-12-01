@@ -231,7 +231,8 @@ def cmd_models(args, cfg) -> int:
         import os
 
         try:
-            catalog.download(args.model_id, os.environ.get("HF_TOKEN") or None)
+            catalog.download(args.model_id, os.environ.get("HF_TOKEN") or None,
+                             use_cli_token=os.environ.get("LOCALLINGUA_USE_HF_CLI_TOKEN") == "1")
         except Exception as e:
             events.emit("model_download_failed", model=args.model_id, reason=str(e))
             print(f"download failed: {e}", file=sys.stderr)
