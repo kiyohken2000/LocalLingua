@@ -6,21 +6,41 @@
 
 翻訳・文字起こし・音声化（TTS）の下処理を、Mac上のローカルモデルだけで行う制作支援アプリ。外部APIを呼ばず、モデル配置後は完全オフラインで動作する。
 
-> **ステータス：第1段階（エンジンCLI）実装中**。仕様は [docs/local-tool-spec.md](docs/local-tool-spec.md) を参照。
+> **ステータス：全機能を実装済み・実機検証中**。仕様は [docs/local-tool-spec.md](docs/local-tool-spec.md)、UIとエンジンの通信仕様は [docs/protocol.md](docs/protocol.md)、ベンチマークは [docs/benchmark-stage1.md](docs/benchmark-stage1.md) を参照。
 
-## エンジンCLI（第1段階）
+## セットアップ
+
+```sh
+brew install ffmpeg espeak-ng
+cd engine
+python3.13 -m venv .venv
+.venv/bin/pip install -e '.[mlx,llamacpp,dev]' pypdfium2 mlx-audio 'misaki[ja]' num2words phonemizer pyannote.audio
+.venv/bin/python -m spacy download en_core_web_sm   # 英語TTS用
+cd .. && app/build.sh --install                     # アプリと ll-ocr をビルドして /Applications へ
+```
+
+モデルは `~/Library/Application Support/LocalLingua/models/` に置く（`engine/.venv/bin/locallingua models` で配置状況を確認）。
+
+| フォルダ名 | 取得元（Hugging Face） |
+|---|---|
+| `whisper-large-v3-turbo` | mlx-community/whisper-large-v3-turbo |
+| `plamo-3-translate-8b-MLX-4bit` | pfnet/plamo-3-translate-8b-MLX-4bit |
+| `Hy-MT3-7B-GGUF` | tencent/Hy-MT3-7B-GGUF（`Hy-MT3-7B-Q8_0.gguf`） |
+| `Kokoro-82M-bf16` | mlx-community/Kokoro-82M-bf16 |
+| `pyannote-speaker-diarization-community-1` | pyannote/speaker-diarization-community-1（利用規約への同意とトークンが必要。任意） |
+
+## エンジンCLI
 
 ```sh
 cd engine
-python3.13 -m venv .venv && .venv/bin/pip install -e '.[mlx,dev]'
-.venv/bin/locallingua models                      # モデルの配置状況
 .venv/bin/locallingua translate ../testdata/01-manual-ja.txt --src ja --tgt en --glossary ../testdata/04-glossary.csv
 .venv/bin/locallingua transcribe ../testdata/07-lecture-en.mp3 --formats txt,srt
+.venv/bin/locallingua tts ../testdata/05-tts-ja.txt --lang ja
+.venv/bin/locallingua pipeline 1 ../testdata/08-video-ja.mp4 --tgt en   # 1〜5 のプリセット
+.venv/bin/locallingua watch --inbox ~/Drive/inbox --outbox ~/Drive/outbox
 .venv/bin/locallingua queue list                  # 中断したジョブは queue run で再開
 .venv/bin/pytest                                  # モデル不要のテスト
 ```
-
-文字起こしには ffmpeg（`brew install ffmpeg`）が必要。
 
 ## できること（予定）
 
@@ -47,15 +67,17 @@ python3.13 -m venv .venv && .venv/bin/pip install -e '.[mlx,dev]'
 ## リポジトリ構成
 
 ```
-docs/         仕様書
-engine/       処理エンジン（Python、CLI）
+docs/         仕様書・通信仕様・ベンチマーク
+engine/       処理エンジン（Python、CLI／serveモード）
+app/          macOSアプリ（SwiftUI。app/build.sh でビルド）
+tools/ll-ocr/ OCR用の小さなCLI（Swift、Vision framework）
 testdata/     受け入れ条件・ベンチマーク用のサンプル（合成音声・架空の文書）
 assets/icon/  アプリアイコン（1024px PNG、.icns、Xcode用 AppIcon.appiconset）
 ```
 
 ## 注意
 
-- モデルファイルはリポジトリに含まれません。初回に手動で配置します（配置先・手順は実装時に記載）。
+- モデルファイルはリポジトリに含まれません。初回に手動で配置します（上の表を参照）。
 - 各モデルのライセンスに従ってください。PLaMo 3 Translate は商用利用に登録が必要です（PLaMo Community License）。
 - `testdata/` には実際の業務ファイルを置かないでください。
 
