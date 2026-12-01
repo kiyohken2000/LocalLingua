@@ -105,9 +105,13 @@ def run_translate(job: Job, cfg: dict[str, Any], man: Manifest, check_stop: Call
     step.languages = {"source": src_tag, "target": tgt_tag}
     options = Options(form=p.get("form"), origin=origin,
                       history_segments=int(tcfg.get("history_segments", 2)),
-                      max_new_tokens=int(tcfg.get("max_new_tokens", 1024)))
+                      max_new_tokens=int(tcfg.get("max_new_tokens", 1024)),
+                      context_before_chars=int(tcfg.get("context_before_chars", 600)),
+                      context_after_chars=int(tcfg.get("context_after_chars", 200)))
     step.options = {"format": fmt, "form": options.form, "history_segments": options.history_segments,
-                    "context": bool(p.get("context")), "segments": len(segments), "routing": reason}
+                    "context": bool(p.get("context")),
+                    "surrounding_context_chars": [options.context_before_chars, options.context_after_chars],
+                    "segments": len(segments), "routing": reason}
 
     # resume: segments already translated in a previous run
     progress_file = wd / "translations.jsonl"

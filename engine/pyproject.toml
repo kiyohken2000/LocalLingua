@@ -18,6 +18,7 @@ mlx = [
     "mlx-lm>=0.28",
     "mlx-whisper>=0.4",
     "silero-vad>=5.1",
+    "numba",  # required by the PLaMo 3 Translate MLX tokenizer
 ]
 # GGUF inference through llama.cpp
 llamacpp = [

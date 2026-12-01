@@ -24,6 +24,10 @@ class Options:
     origin: str = "text"  # text / ocr
     history_segments: int = 2
     max_new_tokens: int = 1024
+    # Surrounding source text passed as context (chars before / after the segment).
+    # Short segments such as headings and table cells are mistranslated without it.
+    context_before_chars: int = 600
+    context_after_chars: int = 200
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -54,8 +58,9 @@ class Engine:
         ``history`` seeds the previous (source, translation) pairs, e.g. when resuming.
         ``on_result`` is called after each segment (used to persist progress).
         """
+        segments = list(segments)
         hist = list(history or [])
-        for seg in segments:
+        for idx, seg in enumerate(segments):
             if seg.translation is not None:
                 hist.append((seg.text, seg.translation))
                 continue
@@ -63,7 +68,8 @@ class Engine:
                 seg.translation = seg.source
             else:
                 pairs = glossary.matching(seg.source) if glossary else []
-                raw = self.translate_one(seg.text, src, tgt, pairs, context,
+                ctx = build_context(segments, idx, context, options)
+                raw = self.translate_one(seg.text, src, tgt, pairs, ctx,
                                          hist[-options.history_segments:] if options.history_segments else [],
                                          options)
                 raw = clean_output(raw)
@@ -73,6 +79,19 @@ class Engine:
                     seg.warnings.append(f"glossary-miss: {s}→{t}")
             if on_result:
                 on_result(seg)
+
+
+def build_context(segments: list[Segment], idx: int, user_context: str | None, options: Options) -> str | None:
+    """User-supplied background plus the source text around the current segment."""
+    parts = []
+    if user_context:
+        parts.append(user_context.strip())
+    if options.context_before_chars > 0:
+        before = "\n".join(s.source for s in segments[:idx])[-options.context_before_chars:]
+        after = "\n".join(s.source for s in segments[idx + 1:])[:options.context_after_chars]
+        if before or after:
+            parts.append("\n".join(x for x in (before, "…", after) if x).strip("…\n"))
+    return "\n\n".join(parts) or None
 
 
 def clean_output(text: str) -> str:
@@ -103,23 +122,24 @@ PLAMO_STOPS = ["<|plamo:tag|>", "<|plamo:bos|>"]
 
 def plamo_raw_prompt(text: str, src: str, tgt: str, glossary: list[tuple[str, str]], context: str | None,
                      history: list[tuple[str, str]], form: str | None) -> str:
-    """PFML3 prompt, used when the runtime cannot apply the model's chat template."""
+    """PFML3 prompt identical to the model's chat_template.jinja (without the BOS token,
+    which the runtime adds). Used when the runtime cannot apply the chat template."""
     s = langs.PLAMO_CODES[langs.normalize(src)]
     t = langs.PLAMO_CODES[langs.normalize(tgt)]
-    out_attrs = f"<|plamo:key|>lang<|plamo:val|>{t}"
-    if form and t == "ja":
-        out_attrs += f"<|plamo:key|>form<|plamo:val|>{form}"
-    parts = ["<|plamo:tag|>dataset<|plamo:msg|>translation\n"]
+    parts = ["<|plamo:tag|>dataset<|plamo:msg|>translation"]
     if context:
-        parts.append(f"<|plamo:tag|>context<|plamo:msg|>{context}\n")
+        parts.append(f"<|plamo:tag|>context<|plamo:msg|>{context}")
     for hs, ht in history:
-        parts.append(f"<|plamo:tag|>input<|plamo:key|>lang<|plamo:val|>{s}<|plamo:msg|>{hs}\n")
-        parts.append(f"<|plamo:tag|>output{out_attrs}<|plamo:msg|>{ht}\n")
+        parts.append(f"<|plamo:tag|>input<|plamo:key|>lang<|plamo:val|>{s}<|plamo:msg|>{hs}")
+        parts.append(f"<|plamo:tag|>output<|plamo:key|>lang<|plamo:val|>{t}<|plamo:msg|>{ht}")
     if glossary:
         parts.append("<|plamo:tag|>glossary" + "".join(
-            f"<|plamo:index|>{gs}<|plamo:item|>{gt}" for gs, gt in glossary) + "\n")
-    parts.append(f"<|plamo:tag|>input<|plamo:key|>lang<|plamo:val|>{s}<|plamo:msg|>{text}\n")
-    parts.append(f"<|plamo:tag|>output{out_attrs}<|plamo:msg|>")
+            f"<|plamo:index|>{gs}<|plamo:item|>{gt}" for gs, gt in glossary))
+    parts.append(f"<|plamo:tag|>input<|plamo:key|>lang<|plamo:val|>{s}<|plamo:msg|>{text}")
+    parts.append(f"<|plamo:tag|>output<|plamo:key|>lang<|plamo:val|>{t}")
+    if form and t == "ja":
+        parts.append(f"<|plamo:key|>form<|plamo:val|>{form}")
+    parts.append("<|plamo:msg|>")
     return "".join(parts)
 
 
@@ -133,7 +153,7 @@ class PlamoEngine(Engine):
         base = Path(cfg["path"]).expanduser() if cfg.get("path") else None
         if self.backend_name == "mlx":
             self.path = base or models_dir() / f"plamo-3-translate-{self.size}-MLX-4bit"
-            self.backend = MLXBackend(self.path)
+            self.backend = MLXBackend(self.path, trust_remote_code=True)
         else:
             d = base or models_dir() / f"plamo-3-translate-{self.size}-GGUF"
             self.path = find_gguf(d, self.quant) or d
@@ -253,13 +273,7 @@ class HymtEngine(Engine):
         self.backend.unload()
 
     def translate_one(self, text, src, tgt, glossary, context, history, options):
-        ctx_parts = []
-        if context:
-            ctx_parts.append(context)
-        if history:
-            ctx_parts.append("Preceding text:\n" + "\n".join(h for h, _ in history))
-        prompt = hymt_prompt(text, src, tgt, glossary, "\n\n".join(ctx_parts) or None,
-                             options.form, options.origin)
+        prompt = hymt_prompt(text, src, tgt, glossary, context, options.form, options.origin)
         sampling = Sampling(
             temperature=float(self.cfg.get("temperature", 0.7)),
             top_p=float(self.cfg.get("top_p", 0.6)),

@@ -50,6 +50,9 @@ DEFAULTS: dict[str, Any] = {
         "txt_unit": "line",
         # Number of previous translated segments passed as history/context
         "history_segments": 2,
+        # Surrounding source text given to the engine as context
+        "context_before_chars": 600,
+        "context_after_chars": 200,
         "max_new_tokens": 1024,
     },
     "engines": {

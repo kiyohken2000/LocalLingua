@@ -33,15 +33,21 @@ def _cut_at_stop(text: str, stops: list[str]) -> tuple[str, bool]:
 class MLXBackend:
     name = "mlx"
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, trust_remote_code: bool = False):
         self.path = path
+        self.trust_remote_code = trust_remote_code
         self.model = None
         self.tokenizer = None
 
     def load(self) -> None:
         from mlx_lm import load
 
-        self.model, self.tokenizer = load(str(self.path))
+        if self.trust_remote_code:
+            # Model-bundled code (e.g. PLaMo's tokenizer) from the local model folder only
+            self.model, self.tokenizer = load(str(self.path), trust_remote_code=True,
+                                              tokenizer_config={"trust_remote_code": True})
+        else:
+            self.model, self.tokenizer = load(str(self.path))
 
     def unload(self) -> None:
         self.model = None
