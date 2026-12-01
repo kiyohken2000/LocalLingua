@@ -1,0 +1,28 @@
+# 作業用（生成画像の元データなど）
+_temp/
+
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Xcode / Swift
+build/
+DerivedData/
+.build/
+*.xcuserstate
+xcuserdata/
+
+# モデルファイル（手動配置。リポジトリに含めない）
+models/
+*.gguf
+*.safetensors
+
+# 処理結果（テスト実行時の出力）
+output/
