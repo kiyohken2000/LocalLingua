@@ -8,7 +8,13 @@
 
 > **ステータス：全機能を実装済み・実機検証中**。仕様は [docs/local-tool-spec.md](docs/local-tool-spec.md)、UIとエンジンの通信仕様は [docs/protocol.md](docs/protocol.md)、ベンチマークは [docs/benchmark-stage1.md](docs/benchmark-stage1.md) を参照。
 
-## セットアップ
+## ダウンロード（アプリ）
+
+[Releases](https://github.com/kiyohken2000/LocalLingua/releases) から `LocalLingua-<version>-macos-arm64.zip` をダウンロードし、展開した `LocalLingua.app` を「アプリケーション」フォルダに移してください。Pythonや各ライブラリは同梱済みで、Homebrewなどの準備は不要です（Apple Silicon、macOS 14以降。署名・公証済み）。
+
+起動後、**設定 → モデル** で使いたいモデルを選んでダウンロードします（初回のみインターネット接続が必要。不要になったモデルはそこから削除できます）。
+
+## 開発用セットアップ
 
 ```sh
 brew install ffmpeg espeak-ng
@@ -18,6 +24,8 @@ python3.13 -m venv .venv
 .venv/bin/python -m spacy download en_core_web_sm   # 英語TTS用
 cd .. && app/build.sh --install                     # アプリと ll-ocr をビルドして /Applications へ
 ```
+
+配布用（Python同梱・署名・公証）のビルドは `app/release.sh`（Developer ID 証明書と `notarytool` の認証情報が必要。手順はスクリプト冒頭のコメント参照）。
 
 モデルは `~/Library/Application Support/LocalLingua/models/` に置く（`engine/.venv/bin/locallingua models` で配置状況を確認）。
 
