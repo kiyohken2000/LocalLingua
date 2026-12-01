@@ -41,7 +41,7 @@ Pythonや各ライブラリはアプリに同梱済みで、Homebrewなどの準
 | PLaMo 3 Translate 8B（MLX 4bit） | 翻訳（日英） | 6.1GB | PLaMo Community License |
 | PLaMo 3 Translate 2B（MLX 4bit） | 翻訳（日英・軽量・任意） | 2.4GB | PLaMo Community License |
 | Hy-MT3 7B（GGUF Q8_0） | 翻訳（その他の言語・OCR文） | 8.7GB | Apache-2.0 |
-| Hy-MT3 1.8B（GGUF Q8_0） | 翻訳（その他の言語・軽量・任意） | 1.9GB | Apache-2.0 |
+| Hy-MT3 1.8B（GGUF Q8_0） | 翻訳（その他の言語・軽量・任意。非推奨） | 1.9GB | Apache-2.0 |
 | Kokoro-82M | 音声化 | 0.4GB | Apache-2.0 |
 | pyannote speaker-diarization-community-1 | 話者分け（任意） | 0.03GB | CC-BY-4.0 |
 
@@ -52,6 +52,9 @@ Pythonや各ライブラリはアプリに同梱済みで、Homebrewなどの準
   - ターミナルで `hf auth login` 済みなら、そのログイン情報を使う
 - トークンは macOS のキーチェーンにだけ保存し、設定ファイルには書かない。削除は **設定 → モデル** の「Hugging Face のアクセストークン」から。
 - 翻訳中は約8GBのメモリを使う。24GB以上のMacを推奨。
+- 軽量モデルについて（[ベンチマーク](docs/benchmark-stage1.md)の結果）
+  - **PLaMo 3 Translate 2B**：8Bの約2.7倍速く、メモリは約半分（約4GB）。品質は8Bに近く、メモリに余裕がないときの選択肢になる。
+  - **Hy-MT3 1.8B は推奨しない**。前後の文脈を渡すとプロンプトの見出しや文脈の文が訳文に混ざり、文脈なしでは短い区間の誤訳が目立つ。その他の言語とスキャンPDFは 7B を使う。
 
 ## 使い方
 
