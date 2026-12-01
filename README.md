@@ -6,7 +6,21 @@
 
 翻訳・文字起こし・音声化（TTS）の下処理を、Mac上のローカルモデルだけで行う制作支援アプリ。外部APIを呼ばず、モデル配置後は完全オフラインで動作する。
 
-> **ステータス：仕様策定段階**。実装はまだありません。仕様は [docs/local-tool-spec.md](docs/local-tool-spec.md) を参照。
+> **ステータス：第1段階（エンジンCLI）実装中**。仕様は [docs/local-tool-spec.md](docs/local-tool-spec.md) を参照。
+
+## エンジンCLI（第1段階）
+
+```sh
+cd engine
+python3.13 -m venv .venv && .venv/bin/pip install -e '.[mlx,dev]'
+.venv/bin/locallingua models                      # モデルの配置状況
+.venv/bin/locallingua translate ../testdata/01-manual-ja.txt --src ja --tgt en --glossary ../testdata/04-glossary.csv
+.venv/bin/locallingua transcribe ../testdata/07-lecture-en.mp3 --formats txt,srt
+.venv/bin/locallingua queue list                  # 中断したジョブは queue run で再開
+.venv/bin/pytest                                  # モデル不要のテスト
+```
+
+文字起こしには ffmpeg（`brew install ffmpeg`）が必要。
 
 ## できること（予定）
 
@@ -34,6 +48,7 @@
 
 ```
 docs/         仕様書
+engine/       処理エンジン（Python、CLI）
 testdata/     受け入れ条件・ベンチマーク用のサンプル（合成音声・架空の文書）
 assets/icon/  アプリアイコン（1024px PNG、.icns、Xcode用 AppIcon.appiconset）
 ```
