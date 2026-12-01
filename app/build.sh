@@ -1,10 +1,11 @@
 #!/bin/zsh
 # Build LocalLingua.app (SwiftUI) and ll-ocr, and point the app at the engine venv.
 #
-#   app/build.sh              -> build/LocalLingua.app
+#   app/build.sh              -> build/LocalLingua.app (development: uses engine/.venv)
 #   app/build.sh --install    -> also copy to /Applications
+#   app/build.sh --bundle     -> self-contained app: embeds build/python (see bundle-python.sh) and ll-ocr
 #
-# The engine path is written into Info.plist (LLEnginePath); it can be changed in Settings.
+# Development builds write the engine path into Info.plist (LLEnginePath); it can be changed in Settings.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_DIR="$ROOT/build/LocalLingua.app"
@@ -46,6 +47,19 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+if [[ " $* " == *" --bundle "* ]]; then
+  [[ -x "$ROOT/build/python/bin/python3" ]] || { echo "run app/bundle-python.sh first"; exit 1; }
+  echo "==> embedding Python runtime"
+  ditto "$ROOT/build/python" "$APP_DIR/Contents/Resources/python"
+  mkdir -p "$APP_DIR/Contents/Resources/bin"
+  cp "$ROOT/tools/ll-ocr/.build/release/ll-ocr" "$APP_DIR/Contents/Resources/bin/ll-ocr"
+  /usr/libexec/PlistBuddy -c "Delete :LLEnginePath" "$APP_DIR/Contents/Info.plist"
+  cp "$ROOT/LICENSE" "$APP_DIR/Contents/Resources/LICENSE.txt"
+  cp "$ROOT/app/THIRD_PARTY_NOTICES.md" "$APP_DIR/Contents/Resources/THIRD_PARTY_NOTICES.md"
+  echo "built (self-contained): $APP_DIR ($(du -sh "$APP_DIR" | cut -f1))"
+  exit 0  # signing is done by release.sh
+fi
+
 # ad-hoc signature so that notifications and Gatekeeper work locally
 codesign --force --deep --sign - "$APP_DIR" >/dev/null
 echo "built: $APP_DIR (engine: $ENGINE)"

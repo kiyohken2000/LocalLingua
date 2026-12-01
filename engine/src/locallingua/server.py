@@ -39,6 +39,7 @@ class Server:
         self.watcher = None
         self.watch_thread: threading.Thread | None = None
         self.watch_stop = threading.Event()
+        self.downloads: dict[str, subprocess.Popen] = {}
 
     # ------------------------------------------------------------ helpers
     def q(self) -> Queue:
@@ -190,6 +191,59 @@ class Server:
             presets={k: {"no": v["no"], "title": v["title"], "steps": v["steps"]} for k, v in PRESETS.items()},
         )
 
+    def cmd_get_models(self, req: dict) -> None:
+        from . import models as catalog
+
+        self.reply(req, "models", models=catalog.catalog_status(), models_dir=str(models_dir()))
+
+    def cmd_download_model(self, req: dict) -> None:
+        """Download in a child process (the only online operation). The token is passed via env, never stored."""
+        model = req.get("model")
+        if model in self.downloads:
+            return self.error(req, "already downloading")
+        cmd = [sys.executable, "-m", "locallingua.cli", "--jsonl", "models", "download", model]
+        env = os.environ.copy()
+        if req.get("token"):
+            env["HF_TOKEN"] = req["token"]
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1, env=env)
+        self.downloads[model] = p
+
+        def relay() -> None:
+            err: list[str] = []
+            threading.Thread(target=lambda: err.extend(p.stderr), daemon=True).start()
+            for line in p.stdout:
+                if line.strip():
+                    with events.lock:
+                        sys.stdout.write(line.strip() + "\n")
+                        sys.stdout.flush()
+            rc = p.wait()
+            self.downloads.pop(model, None)
+            if rc not in (0, 1):
+                events.emit("model_download_failed", model=model, reason=f"exit code {rc}: {''.join(err)[-200:]}")
+
+        threading.Thread(target=relay, daemon=True).start()
+        self.reply(req, "model_download_queued", model=model)
+
+    def cmd_remove_model(self, req: dict) -> None:
+        from . import models as catalog
+
+        model = req.get("model")
+        if model not in catalog.BY_ID:
+            return self.error(req, f"unknown model: {model}")
+        if self.child_job:
+            return self.error(req, "処理中のジョブがあるため削除できません。完了するか一時停止してから削除してください。")
+        if model in self.downloads:
+            return self.error(req, "ダウンロード中のモデルは削除できません")
+        catalog.remove(model)
+        self.reply(req, "model_removed", model=model)
+        self.cmd_get_models({})
+
+    def cmd_cancel_download(self, req: dict) -> None:
+        p = self.downloads.get(req.get("model"))
+        if p:
+            p.terminate()
+        self.reply(req, "model_download_cancelled", model=req.get("model"))
+
     def cmd_start_watch(self, req: dict) -> None:
         from .watch import Watcher, WatchConfigError
 
@@ -300,6 +354,8 @@ class Server:
             "pause": self.cmd_pause, "resume": self.cmd_resume, "get_config": self.cmd_get_config,
             "set_config": self.cmd_set_config, "get_capabilities": self.cmd_capabilities,
             "start_watch": self.cmd_start_watch, "stop_watch": self.cmd_stop_watch,
+            "get_models": self.cmd_get_models, "download_model": self.cmd_download_model,
+            "cancel_download": self.cmd_cancel_download, "remove_model": self.cmd_remove_model,
         }
         for line in sys.stdin:
             line = line.strip()
@@ -324,6 +380,8 @@ class Server:
         # stdin closed (UI quit) or shutdown: stop the running job at its next unit
         self.stopping = True
         self.watch_stop.set()
+        for p in list(self.downloads.values()):
+            p.terminate()
         if self.child_job:
             q = self.q()
             try:

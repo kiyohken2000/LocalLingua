@@ -34,7 +34,11 @@ class Extracted:
 
 
 def find_ocr_binary(configured: str = "") -> Path | None:
+    import os
+
     cands = []
+    if os.environ.get("LOCALLINGUA_OCR_BINARY"):
+        cands.append(Path(os.environ["LOCALLINGUA_OCR_BINARY"]))
     if configured:
         cands.append(Path(configured).expanduser())
     cands.append(app_home() / "bin" / "ll-ocr")

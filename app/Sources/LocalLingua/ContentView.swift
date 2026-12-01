@@ -21,6 +21,7 @@ struct ContentView: View {
     @AppStorage("ttsSpeed") private var ttsSpeed = 1.0
     @AppStorage("audioFormat") private var audioFormat = "mp3"
     @AppStorage("outputDir") private var outputDir = ""
+    @AppStorage("hideModelBanner") private var hideModelBanner = false
     @State private var dropTargeted = false
     @State private var showLog = true
 
@@ -29,6 +30,9 @@ struct ContentView: View {
     var body: some View {
         HSplitView {
             VStack(spacing: 12) {
+                if engine.connected && !hideModelBanner && !engine.catalog.isEmpty && !engine.missingRecommended.isEmpty {
+                    modelBanner
+                }
                 dropZone
                 ScrollView { settingsForm.padding(.horizontal, 4) }
             }
@@ -65,6 +69,24 @@ struct ContentView: View {
         } message: {
             Text(engine.lastError ?? "")
         }
+    }
+
+    // MARK: first-run model prompt
+
+    private var modelBanner: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("使いたいモデルを選んでダウンロードしてください", systemImage: "arrow.down.circle").font(.headline)
+            Text("未配置：" + engine.missingRecommended.compactMap { $0["title"] as? String }.joined(separator: "、"))
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                SettingsLink { Text("モデルの管理…") }.controlSize(.small)
+                Spacer()
+                Button("今後表示しない") { hideModelBanner = true }.buttonStyle(.borderless).font(.caption)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.12)))
     }
 
     // MARK: status

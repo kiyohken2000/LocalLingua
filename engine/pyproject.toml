@@ -10,6 +10,8 @@ requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
     "markdown-it-py>=3.0",
+    "av>=14",          # audio/video decode and mp3 encode (bundled FFmpeg libraries, LGPL)
+    "pypdfium2>=4",    # PDF text extraction
 ]
 
 [project.optional-dependencies]
@@ -19,6 +21,16 @@ mlx = [
     "mlx-whisper>=0.4",
     "silero-vad>=5.1",
     "numba",  # required by the PLaMo 3 Translate MLX tokenizer
+    # TTS (Kokoro via mlx-audio; English G2P needs spacy + en_core_web_sm, installed separately)
+    "mlx-audio>=0.6",
+    "misaki[ja]>=0.7",
+    "num2words",
+    "phonemizer",
+    "espeakng-loader",
+    "spacy>=3.8",
+    # speaker diarization
+    "pyannote.audio>=4",
+    "huggingface_hub",
 ]
 # GGUF inference through llama.cpp
 llamacpp = [

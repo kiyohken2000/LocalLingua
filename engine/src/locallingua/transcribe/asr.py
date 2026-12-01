@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -18,23 +16,14 @@ WHISPER_MODELS = {
 }
 
 
-class AudioError(RuntimeError):
-    pass
+from ..audio import AudioError  # noqa: E402,F401  (re-exported)
 
 
 def load_audio(path: Path):
-    """Decode any audio/video file to mono float32 16 kHz with ffmpeg."""
-    import numpy as np
+    """Decode any audio/video file to mono float32 16 kHz."""
+    from ..audio import decode
 
-    ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg:
-        raise AudioError("ffmpeg not found (install with: brew install ffmpeg)")
-    cmd = [ffmpeg, "-nostdin", "-threads", "0", "-i", str(path), "-vn", "-f", "s16le", "-ac", "1",
-           "-acodec", "pcm_s16le", "-ar", str(SAMPLE_RATE), "-loglevel", "error", "-"]
-    proc = subprocess.run(cmd, capture_output=True)
-    if proc.returncode != 0:
-        raise AudioError(f"ffmpeg failed to decode the input ({proc.stderr.decode(errors='replace')[-300:]})")
-    return np.frombuffer(proc.stdout, np.int16).flatten().astype(np.float32) / 32768.0
+    return decode(path, SAMPLE_RATE)
 
 
 def detect_speech(audio, vad_cfg: dict[str, Any]) -> list[tuple[float, float]]:

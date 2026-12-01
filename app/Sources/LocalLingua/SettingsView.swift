@@ -8,7 +8,7 @@ struct SettingsView: View {
             ModelSettings().tabItem { Label("モデル", systemImage: "cpu") }
             EngineSettings().tabItem { Label("エンジン", systemImage: "gearshape") }
         }
-        .frame(width: 560, height: 420)
+        .frame(width: 620, height: 560)
     }
 }
 
@@ -88,35 +88,113 @@ struct WatchSettings: View {
 
 struct ModelSettings: View {
     @EnvironmentObject var engine: EngineClient
+    @State private var hfToken = ""
+    @State private var agreedPlamo = false
 
     var body: some View {
         Form {
-            Section("配置済みのモデル") {
-                row("文字起こし（Whisper）", engine.modelAvailable("whisper"))
-                row("翻訳（PLaMo 3 Translate）", engine.modelAvailable("plamo"))
-                row("翻訳（Hy-MT3）", engine.modelAvailable("hymt"))
-                row("音声化（Kokoro）", engine.modelAvailable("kokoro"))
-                row("話者分け（pyannote）", engine.modelAvailable("diarization"))
-                row("OCR（ll-ocr / Vision）", engine.modelAvailable("ocr"))
+            Section {
+                Text("モデルは初回だけインターネットからダウンロードします。以後の処理はすべてオフラインです。保存先：~/Library/Application Support/LocalLingua/models")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("モデル") {
+                ForEach(Array(engine.catalog.enumerated()), id: \.offset) { _, m in
+                    ModelRow(model: m, hfToken: $hfToken, agreedPlamo: $agreedPlamo)
+                }
+            }
+            Section("話者分けのアクセストークン（任意）") {
+                SecureField("Hugging Face のアクセストークン（hf_…）", text: $hfToken)
+                Text("pyannoteのページで利用規約に同意したアカウントのトークンを入力してください。トークンは保存されません。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("PLaMo 3 Translate のライセンス") {
+                Toggle("PLaMo Community License を確認した（商用利用は事前登録が必要）", isOn: $agreedPlamo)
+                Link("ライセンスと商用利用登録", destination: URL(string: "https://plamo.preferredai.jp/info/plamo-community-license")!)
             }
             Section {
-                Text("モデルの配置先：~/Library/Application Support/LocalLingua/models").font(.caption)
-                Button("モデルフォルダを開く") {
-                    let url = FileManager.default.homeDirectoryForCurrentUser
-                        .appendingPathComponent("Library/Application Support/LocalLingua/models")
-                    NSWorkspace.shared.open(url)
+                HStack {
+                    Button("モデルフォルダを開く") {
+                        let url = FileManager.default.homeDirectoryForCurrentUser
+                            .appendingPathComponent("Library/Application Support/LocalLingua/models")
+                        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+                        NSWorkspace.shared.open(url)
+                    }
+                    Spacer()
+                    Button("再読み込み") { engine.refreshModels() }
                 }
             }
         }
         .formStyle(.grouped)
+        .onAppear { engine.refreshModels() }
+    }
+}
+
+struct ModelRow: View {
+    @EnvironmentObject var engine: EngineClient
+    let model: [String: Any]
+    @Binding var hfToken: String
+    @Binding var agreedPlamo: Bool
+    @State private var confirmDelete = false
+
+    private var id: String { model["id"] as? String ?? "" }
+    private var installed: Bool { model["installed"] as? Bool ?? false }
+    private var gated: Bool { model["gated"] as? Bool ?? false }
+    private var isPlamo: Bool { id.hasPrefix("plamo") }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Image(systemName: installed ? "checkmark.circle.fill" : "arrow.down.circle")
+                    .foregroundStyle(installed ? .green : .secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(model["title"] as? String ?? id).font(.body.weight(.medium))
+                    Text("\(model["purpose"] as? String ?? "")・\(String(format: "%.1f", model["size_gb"] as? Double ?? 0)) GB・\(model["license"] as? String ?? "")\((model["recommended"] as? Bool ?? false) ? "・推奨" : "")")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                action
+            }
+            if let note = model["note"] as? String, !note.isEmpty {
+                Text(note).font(.caption).foregroundStyle(.orange)
+            }
+            if let d = engine.downloads[id] {
+                if d.total > 0 {
+                    ProgressView(value: min(Double(d.done) / Double(d.total), 1.0)) {
+                        Text("\(ByteCountFormatter.string(fromByteCount: d.done, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: d.total, countStyle: .file))")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                } else {
+                    ProgressView().progressViewStyle(.linear)
+                }
+            }
+        }
+        .padding(.vertical, 2)
     }
 
-    private func row(_ title: String, _ ok: Bool) -> some View {
-        HStack {
-            Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle").foregroundStyle(ok ? .green : .secondary)
-            Text(title)
-            Spacer()
-            Text(ok ? "利用可能" : "未配置").foregroundStyle(.secondary)
+    @ViewBuilder private var action: some View {
+        if installed {
+            HStack(spacing: 8) {
+                Text("配置済み").foregroundStyle(.secondary).font(.caption)
+                Button("削除…", role: .destructive) { confirmDelete = true }
+                    .controlSize(.small)
+                    .disabled(!engine.connected)
+            }
+            .confirmationDialog("\(model["title"] as? String ?? id) を削除しますか？", isPresented: $confirmDelete) {
+                Button("削除（\(String(format: "%.1f", model["size_gb"] as? Double ?? 0)) GB を解放）", role: .destructive) {
+                    engine.removeModel(id)
+                }
+                Button("キャンセル", role: .cancel) {}
+            } message: {
+                Text("このモデルを使う機能は、再度ダウンロードするまで使えなくなります。")
+            }
+        } else if engine.downloads[id] != nil {
+            Button("中止") { engine.cancelDownload(id) }.controlSize(.small)
+        } else {
+            Button("ダウンロード") { engine.downloadModel(id, token: gated ? hfToken : nil) }
+                .controlSize(.small)
+                .disabled(!engine.connected || (gated && hfToken.isEmpty) || (isPlamo && !agreedPlamo))
+                .help(gated && hfToken.isEmpty ? "アクセストークンを入力してください" :
+                      (isPlamo && !agreedPlamo ? "PLaMoのライセンス確認にチェックしてください" : ""))
         }
     }
 }

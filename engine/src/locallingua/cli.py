@@ -225,6 +225,24 @@ def cmd_watch(args, cfg) -> int:
 
 
 def cmd_models(args, cfg) -> int:
+    from . import models as catalog
+
+    if args.action == "download":
+        import os
+
+        try:
+            catalog.download(args.model_id, os.environ.get("HF_TOKEN") or None)
+        except Exception as e:
+            events.emit("model_download_failed", model=args.model_id, reason=str(e))
+            print(f"download failed: {e}", file=sys.stderr)
+            return 1
+        return 0
+    if args.action == "remove":
+        catalog.remove(args.model_id)
+        return 0
+    if args.action == "catalog":
+        print(json.dumps(catalog.catalog_status(), ensure_ascii=False, indent=2))
+        return 0
     from . import tts
     from .pdf import find_ocr_binary
     from .transcribe.asr import WHISPER_MODELS, whisper_path
@@ -332,7 +350,9 @@ def build_parser() -> argparse.ArgumentParser:
     qp.add_argument("--json", action="store_true")
     qp.set_defaults(func=cmd_queue)
 
-    m = sub.add_parser("models", help="show which models are in place")
+    m = sub.add_parser("models", help="show / download models (download is the only online operation)")
+    m.add_argument("action", nargs="?", default="status", choices=["status", "catalog", "download", "remove"])
+    m.add_argument("model_id", nargs="?")
     m.set_defaults(func=cmd_models)
 
     sv = sub.add_parser("serve", help="JSON Lines server for the app (stdin/stdout)")

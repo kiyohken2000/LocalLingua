@@ -29,11 +29,22 @@ final class EngineClient: ObservableObject {
 
     static let enginePathKey = "enginePath"
 
-    /// Engine executable: user setting > path baked into Info.plist at build time.
+    /// Python runtime bundled inside the app (release builds).
+    var bundledPython: String? {
+        guard let res = Bundle.main.resourceURL else { return nil }
+        let p = res.appendingPathComponent("python/bin/python3").path
+        return FileManager.default.isExecutableFile(atPath: p) ? p : nil
+    }
+
+    /// Engine executable: user setting > bundled Python > path baked into Info.plist (development builds).
     var enginePath: String {
         if let p = UserDefaults.standard.string(forKey: Self.enginePathKey), !p.isEmpty { return p }
+        if let b = bundledPython { return b }
         return Bundle.main.object(forInfoDictionaryKey: "LLEnginePath") as? String ?? ""
     }
+
+    @Published var catalog: [[String: Any]] = []
+    @Published var downloads: [String: (done: Int64, total: Int64)] = [:]
 
     // MARK: process lifecycle
 
@@ -47,11 +58,29 @@ final class EngineClient: ObservableObject {
         }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = ["serve"]
+        // a python interpreter runs the engine module; a `locallingua` script takes the command directly
+        let isPython = URL(fileURLWithPath: path).lastPathComponent.hasPrefix("python")
+        p.arguments = isPython ? ["-m", "locallingua.cli", "serve"] : ["serve"]
         var env = ProcessInfo.processInfo.environment
-        // GUI apps start with a minimal PATH; the engine needs ffmpeg / espeak-ng from Homebrew
-        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
         env["PYTHONUNBUFFERED"] = "1"
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("LocalLingua")
+        try? FileManager.default.createDirectory(at: caches, withIntermediateDirectories: true)
+        // nothing may be written inside the signed app bundle at run time
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        env["NUMBA_CACHE_DIR"] = caches.appendingPathComponent("numba").path
+        env["MPLCONFIGDIR"] = caches.appendingPathComponent("matplotlib").path
+        env["XDG_CACHE_HOME"] = caches.path
+        if bundledPython != nil, path == bundledPython {
+            env["PYTHONNOUSERSITE"] = "1"
+            env.removeValue(forKey: "PYTHONPATH")
+            env.removeValue(forKey: "PYTHONHOME")
+            if let ocr = Bundle.main.resourceURL?.appendingPathComponent("bin/ll-ocr").path,
+               FileManager.default.isExecutableFile(atPath: ocr) {
+                env["LOCALLINGUA_OCR_BINARY"] = ocr
+            }
+        }
         p.environment = env
         let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()
         p.standardInput = inPipe
@@ -144,6 +173,20 @@ final class EngineClient: ObservableObject {
     func resume() { send(["cmd": "resume"]) }
     func setConfig(_ c: [String: Any]) { send(["cmd": "set_config", "config": c]) }
     func startWatch(inbox: String, outbox: String) { send(["cmd": "start_watch", "inbox": inbox, "outbox": outbox]) }
+    func refreshModels() { send(["cmd": "get_models"]) }
+    func downloadModel(_ id: String, token: String? = nil) {
+        var c: [String: Any] = ["cmd": "download_model", "model": id]
+        if let t = token, !t.isEmpty { c["token"] = t }
+        downloads[id] = (0, 0)
+        send(c)
+    }
+    func cancelDownload(_ id: String) { send(["cmd": "cancel_download", "model": id]) }
+    func removeModel(_ id: String) { send(["cmd": "remove_model", "model": id]) }
+
+    /// Recommended models that are not installed yet (first-run prompt).
+    var missingRecommended: [[String: Any]] {
+        catalog.filter { ($0["recommended"] as? Bool ?? false) && !($0["installed"] as? Bool ?? false) }
+    }
     func stopWatch() { send(["cmd": "stop_watch"]) }
 
     // MARK: events
@@ -169,6 +212,7 @@ final class EngineClient: ObservableObject {
             engineVersion = e["version"] as? String ?? ""
             send(["cmd": "get_capabilities"])
             send(["cmd": "get_config"])
+            refreshModels()
             refresh()
         case "capabilities":
             models = e["models"] as? [String: Any] ?? [:]
@@ -179,6 +223,33 @@ final class EngineClient: ObservableObject {
             if let tts = e["tts_languages"] as? [String: [String]] {
                 ttsLanguages = Set((tts["kokoro"] ?? []) + (tts["say"] ?? []))
             }
+        case "models":
+            catalog = e["models"] as? [[String: Any]] ?? []
+        case "model_download_started", "model_download_progress":
+            if let m = e["model"] as? String {
+                let done = (e["done"] as? NSNumber)?.int64Value ?? 0
+                let total = (e["total"] as? NSNumber)?.int64Value ?? 0
+                downloads[m] = (done, total)
+            }
+        case "model_download_done":
+            let m = e["model"] as? String ?? ""
+            downloads.removeValue(forKey: m)
+            appendLog("info", "モデルを配置しました: \(m)")
+            refreshModels()
+            send(["cmd": "get_capabilities"])
+        case "model_download_failed":
+            let m = e["model"] as? String ?? ""
+            downloads.removeValue(forKey: m)
+            let reason = e["reason"] as? String ?? ""
+            lastError = "モデルのダウンロードに失敗しました（\(m)）：\(reason)"
+            appendLog("error", lastError!)
+            refreshModels()
+        case "model_removed":
+            appendLog("info", "モデルを削除しました: \(e["model"] as? String ?? "")")
+            send(["cmd": "get_capabilities"])
+        case "model_download_cancelled":
+            if let m = e["model"] as? String { downloads.removeValue(forKey: m) }
+            refreshModels()
         case "config":
             config = e["config"] as? [String: Any] ?? [:]
         case "status":

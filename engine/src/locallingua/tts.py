@@ -118,12 +118,29 @@ def choose_voice(lang: str, preferred: str | None = None, engine: str = "auto") 
     raise TTSUnsupported(f"no TTS voice available for language: {lang}")
 
 
+def _use_bundled_espeak() -> None:
+    """Point phonemizer at the espeak-ng shipped in the espeakng-loader wheel (no Homebrew needed).
+    Must run before misaki is imported: misaki otherwise looks for a Homebrew path."""
+    try:
+        import espeakng_loader
+        from phonemizer.backend.espeak.wrapper import EspeakWrapper
+    except ImportError:
+        return
+    if not EspeakWrapper._ESPEAK_LIBRARY:
+        EspeakWrapper.set_library(espeakng_loader.get_library_path())
+    try:
+        EspeakWrapper.set_data_path(espeakng_loader.get_data_path())
+    except Exception:
+        pass
+
+
 class KokoroEngine:
     def __init__(self, lang: str):
         self.lang_code = (KOKORO_LANGS.get(lang) or KOKORO_LANGS[langs.normalize(lang)])[0]
         self.model = None
 
     def load(self) -> None:
+        _use_bundled_espeak()
         from mlx_audio.tts.utils import load_model
 
         self.model = load_model(str(kokoro_path()))
@@ -159,14 +176,9 @@ class SayEngine:
 
 
 def read_audio(path: Path):
-    import numpy as np
+    from .audio import decode
 
-    ff = shutil.which("ffmpeg")
-    if not ff:
-        raise RuntimeError("ffmpeg not found")
-    p = subprocess.run([ff, "-nostdin", "-i", str(path), "-f", "f32le", "-ac", "1", "-ar", str(SAMPLE_RATE),
-                        "-loglevel", "error", "-"], capture_output=True, check=True)
-    return np.frombuffer(p.stdout, np.float32).copy()
+    return decode(path, SAMPLE_RATE)
 
 
 def write_wav(path: Path, audio) -> None:
@@ -181,8 +193,9 @@ def write_wav(path: Path, audio) -> None:
 
 
 def wav_to_mp3(wav: Path, mp3: Path) -> None:
-    subprocess.run([shutil.which("ffmpeg") or "ffmpeg", "-nostdin", "-y", "-i", str(wav), "-codec:a", "libmp3lame",
-                    "-q:a", "2", "-loglevel", "error", str(mp3)], check=True)
+    from .audio import encode_mp3
+
+    encode_mp3(read_audio(wav), SAMPLE_RATE, mp3)
 
 
 def create_engine(voice: Voice):
