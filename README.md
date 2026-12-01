@@ -6,7 +6,7 @@
 
 翻訳・文字起こし・音声化（TTS）の下処理を、Mac上のローカルモデルだけで行う制作支援アプリ。外部APIを呼ばず、モデルを配置したあとは完全オフラインで動作する。下処理（文字起こし・下訳・音声化）をこのアプリで行い、最終仕上げは別途（Claudeなど）で行う分担を想定している。
 
-**最新版：[v0.1.0](https://github.com/kiyohken2000/LocalLingua/releases/latest)**（Apple Silicon / macOS 14以降、署名・公証済み）
+**最新版：[v0.1.1](https://github.com/kiyohken2000/LocalLingua/releases/latest)**（Apple Silicon / macOS 14以降、署名・公証済み）
 
 ## できること
 
@@ -46,14 +46,18 @@ Pythonや各ライブラリはアプリに同梱済みで、Homebrewなどの準
 | pyannote speaker-diarization-community-1 | 話者分け（任意） | 0.03GB | CC-BY-4.0 |
 
 - **PLaMo 3 Translate を商用利用（受託業務を含む）する場合は、事前に[利用登録](https://plamo.preferredai.jp/info/plamo-community-license)が必要**（直近の売上が10億円以下なら無料）。
-- pyannote は、Hugging Face で[利用規約に同意](https://huggingface.co/pyannote/speaker-diarization-community-1)したアカウントのアクセストークンを、ダウンロード時に入力する。
+- pyannote は、Hugging Face で[利用規約に同意](https://huggingface.co/pyannote/speaker-diarization-community-1)したアカウントのアクセストークンが必要。ダウンロード時に次のどれかを選ぶ。
+  - その場で入力する（「キーチェーンに保存」にチェックすると次回から入力不要）
+  - キーチェーンに保存済みのトークンを使う
+  - ターミナルで `hf auth login` 済みなら、そのログイン情報を使う
+- トークンは macOS のキーチェーンにだけ保存し、設定ファイルには書かない。削除は **設定 → モデル** の「Hugging Face のアクセストークン」から。
 - 翻訳中は約8GBのメモリを使う。24GB以上のMacを推奨。
 
 ## 使い方
 
 1. 左側で処理の種類（翻訳／文字起こし／音声化／パイプライン①〜⑤）と言語・出力形式を選ぶ
 2. ファイル（またはフォルダ）をドロップする
-3. 右側のキューで進捗を確認する。完了すると通知が出る。行をダブルクリックすると出力フォルダが開く
+3. 右側のキューで進捗を確認する。処理中のジョブが一番上、その下に待機中（処理する順）、完了済み（新しい順）が並ぶ。完了すると通知が出る。行をダブルクリックすると出力フォルダが開く
 
 出力先は既定で入力ファイルと同じフォルダの `output/`（変更可）。同名のファイルがある場合は上書きせず `_2`、`_3` … を付ける。
 
@@ -110,14 +114,30 @@ cd engine
 .venv/bin/locallingua queue list                  # 中断したジョブは queue run で再開
 ```
 
+### 外部操作モード（開発者向け）
+
+起動中のアプリを、ターミナルやClaudeなどのエージェントから操作するための仕組み。**既定はオフ**。`open -a LocalLingua --args --control` で起動するか、**設定 → エンジン** の「外部からの操作を許可」をオンにすると、`~/Library/Application Support/LocalLingua/control.sock`（本人のみ読み書き可）で待ち受ける。クライアントは `app/llctl`。
+
+```sh
+app/llctl state                                   # 画面の設定・キュー・モデルの状態（JSON）
+app/llctl set task=translate src=ja tgt=en numSpeakers=2
+app/llctl drop testdata/01-manual-ja.txt          # ファイルをドロップしたのと同じ
+app/llctl snapshot main out.png                   # ウィンドウの画像（画面収録の許可は不要）
+app/llctl open settings models                    # 設定画面を開く（watch / models / engine）
+app/llctl action download_model kokoro            # pause / resume / cancel_job / remove_model など
+```
+
+変更できる設定やアクションの一覧は `app/llctl`（引数なし）で表示される。使わないときはオフにしておくこと。
+
 ### 配布用ビルド
 
 ```sh
 app/release.sh             # Python同梱 → 署名 → 公証 → build/release/LocalLingua-<version>-macos-arm64.zip
-app/release.sh --publish   # さらに GitHub リリース v<version> を作成
+app/release.sh --publish   # さらに GitHub リリース v<version> を作成（本文は app/RELEASE_NOTES.md）
+LL_SKIP_PYTHON=1 app/release.sh   # 同梱Pythonを作り直さない（エンジンは再インストールする）
 ```
 
-必要なもの（Macごとに1回）：キーチェーンの「Developer ID Application」証明書と、`xcrun notarytool store-credentials LocalLingua` で登録した公証用の認証情報。バージョンは `engine/pyproject.toml` の `version`。
+必要なもの（Macごとに1回）：キーチェーンの「Developer ID Application」証明書と、`xcrun notarytool store-credentials LocalLingua` で登録した公証用の認証情報。バージョンは `engine/pyproject.toml` の `version` と `engine/src/locallingua/__init__.py`。
 
 ### リポジトリ構成
 
