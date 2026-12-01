@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 import time
 from typing import Any
 
 _jsonl = False
+lock = threading.Lock()  # one event per line even with several threads
 
 
 def set_jsonl(enabled: bool) -> None:
@@ -23,8 +25,10 @@ def set_jsonl(enabled: bool) -> None:
 def emit(event: str, **fields: Any) -> None:
     if _jsonl:
         rec = {"event": event, "ts": time.time(), **fields}
-        sys.stdout.write(json.dumps(rec, ensure_ascii=False) + "\n")
-        sys.stdout.flush()
+        line = json.dumps(rec, ensure_ascii=False, default=str) + "\n"
+        with lock:
+            sys.stdout.write(line)
+            sys.stdout.flush()
         return
     if event == "progress":
         job = fields.get("job_id", "")

@@ -3,9 +3,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from .md import MarkdownDocument
+from .srt import SrtDocument
 from .txt import TextDocument
 
-SUPPORTED = {".txt": "txt", ".md": "md", ".markdown": "md"}
+SUPPORTED = {".txt": "txt", ".md": "md", ".markdown": "md", ".srt": "srt"}
 
 
 def detect_format(path: Path) -> str:
@@ -13,7 +14,7 @@ def detect_format(path: Path) -> str:
     if fmt is None:
         raise UnsupportedFormat(
             f"unsupported input format for translation: {path.suffix} "
-            "(stage 1 supports .txt and .md; srt/pdf come in stage 3)"
+            "(supported: .txt .md .srt .pdf)"
         )
     return fmt
 
@@ -28,4 +29,6 @@ def parse(path: Path, fmt: str, txt_unit: str = "line"):
         return TextDocument.parse(text, unit=txt_unit)
     if fmt == "md":
         return MarkdownDocument.parse(text)
+    if fmt == "srt":
+        return SrtDocument.parse(text)
     raise UnsupportedFormat(fmt)

@@ -25,10 +25,18 @@ CREATE TABLE IF NOT EXISTS jobs (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS processed (
+    sha256 TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    path TEXT NOT NULL,
+    job_id TEXT,
+    at TEXT NOT NULL
+);
 """
 
 # queued -> running -> done | failed | cancelled
 # running -> interrupted (Ctrl-C / crash, picked up again by the next run)
+# running -> paused (UI pause; back to queued on resume)
 RUNNABLE = ("queued", "interrupted")
 
 
@@ -137,3 +145,23 @@ class Queue:
     def status_of(self, job_id: str) -> str | None:
         r = self.conn.execute("SELECT status FROM jobs WHERE id = ?", (job_id,)).fetchone()
         return r["status"] if r else None
+
+    def remove(self, job_id: str) -> None:
+        self.conn.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
+
+    def clear_finished(self) -> int:
+        cur = self.conn.execute("DELETE FROM jobs WHERE status IN ('done', 'cancelled')")
+        return cur.rowcount
+
+    def set_all(self, from_status: str, to_status: str) -> int:
+        cur = self.conn.execute("UPDATE jobs SET status = ?, updated_at = ? WHERE status = ?",
+                                (to_status, now_iso(), from_status))
+        return cur.rowcount
+
+    # folder watch: files already taken in (by content hash)
+    def is_processed(self, sha256: str) -> bool:
+        return self.conn.execute("SELECT 1 FROM processed WHERE sha256 = ?", (sha256,)).fetchone() is not None
+
+    def mark_processed(self, sha256: str, name: str, path: str, job_id: str | None) -> None:
+        self.conn.execute("INSERT OR REPLACE INTO processed (sha256, name, path, job_id, at) VALUES (?, ?, ?, ?, ?)",
+                          (sha256, name, path, job_id, now_iso()))

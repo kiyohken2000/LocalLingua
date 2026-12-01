@@ -28,6 +28,8 @@ class Options:
     # Short segments such as headings and table cells are mistranslated without it.
     context_before_chars: int = 600
     context_after_chars: int = 200
+    # (before, after) neighbouring segments as context instead of characters (srt: ±2 blocks)
+    context_segments: tuple[int, int] | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -86,7 +88,13 @@ def build_context(segments: list[Segment], idx: int, user_context: str | None, o
     parts = []
     if user_context:
         parts.append(user_context.strip())
-    if options.context_before_chars > 0:
+    if options.context_segments:
+        b, a = options.context_segments
+        before = "\n".join(s.source for s in segments[max(0, idx - b):idx])
+        after = "\n".join(s.source for s in segments[idx + 1:idx + 1 + a])
+        if before or after:
+            parts.append("\n".join(x for x in (before, "…", after) if x).strip("…\n"))
+    elif options.context_before_chars > 0:
         before = "\n".join(s.source for s in segments[:idx])[-options.context_before_chars:]
         after = "\n".join(s.source for s in segments[idx + 1:])[:options.context_after_chars]
         if before or after:

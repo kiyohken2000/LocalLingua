@@ -54,6 +54,33 @@ DEFAULTS: dict[str, Any] = {
         "context_before_chars": 600,
         "context_after_chars": 200,
         "max_new_tokens": 1024,
+        # srt: neighbouring blocks given as context
+        "srt_context_blocks": 2,
+    },
+    "ocr": {
+        "binary": "",  # "" = search <app home>/bin, the repo build folder and PATH
+        "languages": ["ja", "en"],
+    },
+    "tts": {
+        "format": "mp3",  # mp3 | wav
+        "speed": 1.0,
+        "gap_s": 0.3,
+    },
+    "watch": {
+        "inbox": "",
+        "outbox": "",
+        "src": "ja",
+        "tgt": "en",
+        "stable_seconds": 10,
+        "poll_seconds": 2,
+        "read_retries": 3,
+        # file extension -> job ("translate", "transcribe", "tts" or "pipeline:<preset>")
+        "defaults": {
+            ".mp4": "pipeline:video_to_subtitles", ".mov": "pipeline:video_to_subtitles",
+            ".mp3": "transcribe", ".wav": "transcribe", ".m4a": "transcribe",
+            ".pdf": "pipeline:scan_to_text",
+            ".txt": "translate", ".md": "translate", ".srt": "translate",
+        },
     },
     "engines": {
         "plamo": {
@@ -78,6 +105,8 @@ DEFAULTS: dict[str, Any] = {
         "model": "large-v3-turbo",  # large-v3-turbo | large-v3
         "word_timestamps": True,
         "formats": ["txt", "srt"],
+        # folder under the models dir (pyannote pipeline, placed once after accepting its terms)
+        "diarization_model": "pyannote-speaker-diarization-community-1",
         "vad": {
             "threshold": 0.5,
             "min_silence_ms": 300,
@@ -126,3 +155,57 @@ def apply_offline_env() -> None:
         "TOKENIZERS_PARALLELISM": "false",
     }.items():
         os.environ.setdefault(k, v)
+
+
+def _toml_value(v: Any) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return repr(v)
+    if isinstance(v, str):
+        return '"' + v.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+    if isinstance(v, (list, tuple)):
+        return "[" + ", ".join(_toml_value(x) for x in v) + "]"
+    if isinstance(v, dict):
+        return "{ " + ", ".join(f"{_toml_key(k)} = {_toml_value(x)}" for k, x in v.items()) + " }"
+    raise TypeError(f"cannot write {type(v).__name__} to TOML")
+
+
+def _toml_key(k: str) -> str:
+    import re
+
+    return k if re.fullmatch(r"[A-Za-z0-9_-]+", k) else _toml_value(k)
+
+
+def dump_toml(data: dict[str, Any]) -> str:
+    """Minimal TOML writer for the settings file (tables of scalars, lists and inline tables)."""
+    lines: list[str] = []
+
+    def table(prefix: str, d: dict[str, Any]) -> None:
+        scalars = {k: v for k, v in d.items() if not isinstance(v, dict)}
+        subs = {k: v for k, v in d.items() if isinstance(v, dict) and k not in scalars}
+        if scalars:
+            if prefix:
+                lines.append(f"[{prefix}]")
+            for k, v in scalars.items():
+                lines.append(f"{_toml_key(k)} = {_toml_value(v)}")
+            lines.append("")
+        for k, v in subs.items():
+            table(f"{prefix}.{_toml_key(k)}" if prefix else _toml_key(k), v)
+
+    table("", data)
+    return "\n".join(lines)
+
+
+def save_config_overrides(overrides: dict[str, Any], path: Path | None = None) -> None:
+    """Merge ``overrides`` into the user's config.toml (only user-set values are stored)."""
+    path = path or (app_home() / "config.toml")
+    current: dict[str, Any] = {}
+    if path.exists():
+        with path.open("rb") as f:
+            current = tomllib.load(f)
+    merged = _merge(current, overrides)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(dump_toml(merged), encoding="utf-8")
+    tmp.replace(path)

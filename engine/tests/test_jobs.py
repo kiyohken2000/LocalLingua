@@ -174,3 +174,14 @@ def test_review_consecutive_repetition():
     n = assess(segs, DEFAULTS["transcribe"]["review"])
     assert n == 1
     assert [s["needs_review"] for s in segs] == [False, True, True, False]
+
+
+def test_review_hallucination_flags():
+    from locallingua.config import DEFAULTS
+    from locallingua.transcribe.review import assess
+
+    segs = [{"text": "本日はありがとうございます。", "start": 0.0, "end": 2.0},
+            {"text": "ご視聴ありがとうございました。", "start": 59.56, "end": 59.62}]
+    assess(segs, DEFAULTS["transcribe"]["review"])
+    assert segs[0]["needs_review"] is False
+    assert {"known_hallucination", "implausible_timing"} <= set(segs[1]["review_reasons"])

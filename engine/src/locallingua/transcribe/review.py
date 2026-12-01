@@ -10,6 +10,16 @@ import re
 from typing import Any
 
 
+# Phrases Whisper is known to produce on silence or noise (from subtitle-heavy training data)
+KNOWN_HALLUCINATIONS = [
+    "ご視聴ありがとうございました", "ご清聴ありがとうございました", "チャンネル登録", "字幕作成",
+    "thank you for watching", "thanks for watching", "please subscribe", "subtitles by",
+    "谢谢观看", "请不吝点赞", "시청해 주셔서 감사합니다",
+]
+# More characters per second than anyone can speak (CJK counts each character)
+MAX_CHARS_PER_SECOND = 25.0
+
+
 def _norm(text: str) -> str:
     return re.sub(r"[\s、。,.!?！？「」]", "", text).casefold()
 
@@ -31,7 +41,16 @@ def assess(segments: list[dict[str, Any]], th: dict[str, float]) -> int:
         if low:
             reasons.append("low_word_prob")
             seg["low_prob_words"] = [w["word"].strip() for w in low]
-        cur = _norm(seg.get("text", ""))
+        text = seg.get("text", "")
+        low = text.casefold()
+        if any(h in low for h in KNOWN_HALLUCINATIONS):
+            reasons.append("known_hallucination")
+        if seg.get("start") is not None and seg.get("end") is not None:
+            dur = seg["end"] - seg["start"]
+            chars = len(re.sub(r"\s", "", text))
+            if chars and (dur <= 0 or chars / dur > MAX_CHARS_PER_SECOND):
+                reasons.append("implausible_timing")
+        cur = _norm(text)
         if cur and prev is not None and cur == prev["_norm"]:
             reasons.append("repetition")
             if "repetition" not in prev["review_reasons"]:
