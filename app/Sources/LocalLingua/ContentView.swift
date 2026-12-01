@@ -22,6 +22,7 @@ struct ContentView: View {
     @AppStorage("audioFormat") private var audioFormat = "mp3"
     @AppStorage("outputDir") private var outputDir = ""
     @AppStorage("hideModelBanner") private var hideModelBanner = false
+    @Environment(\.openSettings) private var openSettings
     @State private var dropTargeted = false
     @State private var showLog = true
 
@@ -64,6 +65,11 @@ struct ContentView: View {
                     .help("ログの表示切り替え")
             }
         }
+        // developer control channel (ControlServer): same code paths as the real UI
+        .onReceive(NotificationCenter.default.publisher(for: .llControlDrop)) { note in
+            if let urls = note.object as? [URL] { submit(urls) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .llControlOpenSettings)) { _ in openSettings() }
         .alert("エラー", isPresented: Binding(get: { engine.lastError != nil }, set: { if !$0 { engine.lastError = nil } })) {
             Button("OK") { engine.lastError = nil }
         } message: {

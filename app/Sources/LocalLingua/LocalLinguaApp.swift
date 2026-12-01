@@ -17,7 +17,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     func applicationWillTerminate(_ notification: Notification) {
         // closing stdin lets the engine stop the running job at its next unit; it resumes next launch
-        MainActor.assumeIsolated { engine?.stop() }
+        MainActor.assumeIsolated {
+            engine?.stop()
+            ControlServer.shared.stop()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -44,6 +47,7 @@ struct LocalLinguaApp: App {
                 .onAppear {
                     delegate.engine = engine
                     engine.start()
+                    if ControlServer.requested { ControlServer.shared.start(engine: engine) }
                 }
                 .onChange(of: engine.connected) { _, connected in
                     if connected && watchAutoStart && !watchInbox.isEmpty && !watchOutbox.isEmpty && !engine.watching {

@@ -1,0 +1,55 @@
+#!/bin/zsh
+# llctl: drive a running LocalLingua.app (developer control channel).
+# The app must run with control enabled: `open -a LocalLingua --args --control`
+# or Settings > エンジン > 外部からの操作を許可.
+#
+#   llctl ping
+#   llctl state
+#   llctl snapshot [main|settings|front] [out.png]
+#   llctl set task=tts src=ja ttsSpeed=1.2 bilingual=false
+#   llctl drop FILE...
+#   llctl open settings [watch|models|engine]  |  llctl open main
+#   llctl close settings
+#   llctl action NAME [ARG]      (pause resume clear_finished refresh cancel_job retry_job remove_job
+#                                 download_model cancel_download remove_model start_watch stop_watch
+#                                 dismiss_error restart_engine)
+#   llctl raw '{"cmd":"ping"}'
+set -euo pipefail
+SOCK="${LL_CONTROL_SOCKET:-$HOME/Library/Application Support/LocalLingua/control.sock}"
+[[ -S "$SOCK" ]] || { echo "control socket not found (start the app with --control)" >&2; exit 1; }
+
+q() { local s="$1"; s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; print -rn -- "\"$s\""; }
+val() {  # typed JSON value for set
+  case "$1" in
+    true|false) print -rn -- "$1" ;;
+    (-|)[0-9]*([0-9])(.[0-9]##|)) print -rn -- "$1" ;;
+    *) q "$1" ;;
+  esac
+}
+send() { print -r -- "$1" | nc -U "$SOCK"; }
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  ping|state) send "{\"cmd\":\"$cmd\"}" ;;
+  snapshot)
+    win="${1:-main}"; out="${2:-$PWD/locallingua-$win.png}"
+    [[ "$out" = /* ]] || out="$PWD/$out"
+    send "{\"cmd\":\"snapshot\",\"window\":$(q "$win"),\"path\":$(q "$out")}" ;;
+  set)
+    body=""
+    for kv in "$@"; do k="${kv%%=*}"; v="${kv#*=}"; body+="${body:+,}$(q "$k"):$(val "$v")"; done
+    send "{\"cmd\":\"set\",\"values\":{$body}}" ;;
+  drop)
+    files=""
+    for f in "$@"; do [[ "$f" = /* ]] || f="$PWD/$f"; files+="${files:+,}$(q "$f")"; done
+    send "{\"cmd\":\"drop\",\"files\":[$files]}" ;;
+  open)
+    if [[ "${1:-main}" == settings ]]; then send "{\"cmd\":\"open\",\"target\":\"settings\",\"tab\":$(q "${2:-models}")}"
+    else send '{"cmd":"open","target":"main"}'; fi ;;
+  close) send "{\"cmd\":\"close\",\"target\":$(q "${1:-settings}")}" ;;
+  action)
+    name="${1:?action name}"; arg="${2:-}"
+    send "{\"cmd\":\"action\",\"name\":$(q "$name"),\"arg\":$(q "$arg")}" ;;
+  raw) send "$1" ;;
+  *) sed -n '2,20p' "$0"; exit 2 ;;
+esac

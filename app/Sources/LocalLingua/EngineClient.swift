@@ -297,11 +297,7 @@ final class EngineClient: ObservableObject {
             refresh()
         case "log":
             let level = e["level"] as? String ?? "info"
-            var text = e["message"] as? String ?? ""
-            let skip: Set<String> = ["event", "ts", "level", "message", "request_id"]
-            let extras = e.filter { !skip.contains($0.key) }.map { "\($0.key)=\($0.value)" }.sorted()
-            if !extras.isEmpty { text += "  " + extras.joined(separator: " ") }
-            appendLog(level, text)
+            appendLog(level, LogText.japanese(e, fileName: { id in self.jobs.first { $0.id == id }?.file }))
         case "watch_started":
             watching = true
             watchFolders = (e["inbox"] as? String ?? "", e["outbox"] as? String ?? "")
