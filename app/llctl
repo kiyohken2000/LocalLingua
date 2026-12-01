@@ -22,11 +22,9 @@ SOCK="${LL_CONTROL_SOCKET:-$HOME/Library/Application Support/LocalLingua/control
 
 q() { local s="$1"; s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; print -rn -- "\"$s\""; }
 val() {  # typed JSON value for set
-  case "$1" in
-    true|false) print -rn -- "$1" ;;
-    (-|)[0-9]*([0-9])(.[0-9]##|)) print -rn -- "$1" ;;
-    *) q "$1" ;;
-  esac
+  if [[ "$1" == true || "$1" == false ]]; then print -rn -- "$1"
+  elif [[ "$1" =~ '^-?[0-9]+(\.[0-9]+)?$' ]]; then print -rn -- "$1"
+  else q "$1"; fi
 }
 send() { print -r -- "$1" | nc -U "$SOCK"; }
 

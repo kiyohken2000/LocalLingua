@@ -399,13 +399,27 @@ struct QueueView: View {
                 }.frame(maxWidth: .infinity)
             } else {
                 List {
-                    ForEach(engine.jobs.reversed()) { job in
+                    ForEach(orderedJobs) { job in
                         JobRow(job: job)
                     }
                 }
                 .listStyle(.inset)
             }
         }
+    }
+}
+
+extension QueueView {
+    /// Running job first, then waiting jobs in processing order, then finished jobs newest first.
+    var orderedJobs: [JobItem] {
+        let active = ["running": 0, "paused": 1, "interrupted": 1, "queued": 2]
+        let pending = engine.jobs.filter { active[$0.status] != nil }
+            .enumerated().sorted { (a, b) in
+                let ra = active[a.element.status]!, rb = active[b.element.status]!
+                return ra != rb ? ra < rb : a.offset < b.offset
+            }.map { $0.element }
+        let finished = engine.jobs.filter { active[$0.status] == nil }.reversed()
+        return pending + finished
     }
 }
 
